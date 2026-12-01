@@ -84,7 +84,7 @@ def test_authentication_changes_refetch(tmp_path, monkeypatch, download, setting
 def test_missing_authentication_is_not_bypassed_by_cache(
     tmp_path, monkeypatch, download
 ):
-    project = dict(PROJECT, auth_token_env="DOCS_TOKEN")
+    project = dict(PROJECT, auth_token_env="DOCS_TOKEN", strict=True)
     monkeypatch.setenv("DOCS_TOKEN", "secret")
     merge(tmp_path, [project], tmp_path / "cache")
     monkeypatch.delenv("DOCS_TOKEN")
@@ -144,13 +144,13 @@ def test_normal_sphinx_build_has_no_session_cache(tmp_path, monkeypatch):
     assert cache.autobuild_cache_dir(tmp_path) is None
 
 
-@pytest.mark.parametrize("required", [True, False])
-def test_authentication_failures_preserve_required_behavior(
-    tmp_path, download, required
+@pytest.mark.parametrize("strict", [True, False])
+def test_authentication_failures_preserve_strict_behavior(
+    tmp_path, download, strict
 ):
-    project = dict(PROJECT, required=required)
+    project = dict(PROJECT, strict=strict)
     download.side_effect = [merger.SearchIndexError("authentication failed"), _js(REMOTE)]
-    if required:
+    if strict:
         with pytest.raises(merger.SearchIndexError, match="authentication failed"):
             merge(tmp_path, [project], tmp_path / "cache")
     else:

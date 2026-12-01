@@ -73,6 +73,11 @@ A list of dictionaries, one per project.
   - Private projects
   - Authorization scheme used in the HTTP `Authorization` header. For RTD
     HTTP header tokens, use `"Token"`.
+* - `strict`
+  - No
+  - If `False` (default), a remote index that can't be fetched is skipped and
+    the build continues. If `True`, the build fails. See
+    {ref}`below <ref-configuration-strict>`.
 * - `preview_cookie_env`
   - No
   - Name(s) of environment variable(s) holding cookies for local previews
@@ -89,6 +94,42 @@ unified_search_projects = [
         "auth_token_env": "PROJECTA_DOCS_TOKEN",
         "auth_scheme": "Token",
         "preview_cookie_env": "PROJECTA_COOKIE",
+    },
+]
+```
+
+### `strict`
+
+(ref-configuration-strict)=
+
+Controls what happens when a project's `searchindex.js` can't be used. The
+extension always tries to download it. A failure means any of the following: the
+server is unreachable, it returns an HTTP error (including 401 and 403), the
+file isn't a valid search index, or the variable named by `auth_token_env` isn't
+set.
+
+- `False` (default): the project is skipped and the build continues without its
+  results. The extension logs the reason at info level, not as a warning, so
+  local builds and `sphinx-build -W` don't fail.
+- `True`: the build fails with an error, so the published search index is never
+  silently incomplete.
+
+A common pattern is to require remote indexes only on Read the Docs, which sets
+the `READTHEDOCS` environment variable:
+
+```{code-block} python
+import os
+
+strict = bool(os.environ.get("READTHEDOCS"))
+
+unified_search_projects = [
+    {
+        "name": "ProjectA",
+        "base_url": "https://documentation.ubuntu.com/projecta/",
+        "searchindex_url": "https://documentation.ubuntu.com/projecta/searchindex.js",
+        "auth_token_env": "PROJECTA_DOCS_TOKEN",
+        "auth_scheme": "Token",
+        "strict": strict,
     },
 ]
 ```
