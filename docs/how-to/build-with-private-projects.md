@@ -48,6 +48,10 @@ export PROJECTA_DOCS_TOKEN="<token>"
 
 Repeat this for each private project in `unified_search_projects`.
 
+If you don't set a token, the private project is skipped and the build still
+succeeds, unless the project sets `"strict": True`. See
+{ref}`strict <ref-configuration-strict>`.
+
 Once the variables are set, build or serve the documentation as usual with
 `make html` or `make run`.
 

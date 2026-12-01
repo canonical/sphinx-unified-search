@@ -136,3 +136,116 @@ def test_remote_merged_docs_are_not_reimported(tmp_path, monkeypatch):
     assert result["alltitles"]["Notes"] == [[3, None]]
     assert result["indexentries"]["x"] == [[3, "x", 0]]
     assert result["objects"]["p"] == [[3, 0, 1, "", "kept"]]
+
+
+# --- "strict" option -------------------------------------------------------
+
+import logging as _logging
+
+import requests
+
+from sphinx_unified_search.exceptions import SearchIndexError
+
+
+def _local(tmp_path):
+    local = tmp_path / "searchindex.js"
+    local.write_text(_js(LOCAL), encoding="utf-8")
+    return local
+
+
+def _failing(exc):
+    def download(remote):
+        raise exc
+
+    return download
+
+
+FAILURES = [
+    SearchIndexError("auth failed"),
+    requests.ConnectionError("unreachable"),
+    ValueError("Invalid Sphinx search index"),
+]
+
+
+@pytest.mark.parametrize("exc", FAILURES, ids=lambda e: type(e).__name__)
+def test_non_strict_skips_failed_project_without_warning(
+    tmp_path, monkeypatch, exc
+):
+    monkeypatch.setattr(merger, "download_searchindex", _failing(exc))
+    warnings = []
+    monkeypatch.setattr(
+        merger.logger, "warning", lambda *a, **k: warnings.append(a)
+    )
+
+    # Default (no "strict" key) behaves as strict=False.
+    merged, mapping = merger.merge_indexes(
+        _local(tmp_path), [{"name": "Remote", "base_url": "https://x"}]
+    )
+
+    assert merged["docnames"] == LOCAL["docnames"]
+    assert mapping == {}
+    assert warnings == []
+
+
+@pytest.mark.parametrize("exc", FAILURES, ids=lambda e: type(e).__name__)
+def test_strict_fails_on_failed_project(tmp_path, monkeypatch, exc):
+    monkeypatch.setattr(merger, "download_searchindex", _failing(exc))
+
+    with pytest.raises(SearchIndexError):
+        merger.merge_indexes(
+            _local(tmp_path),
+            [{"name": "Remote", "base_url": "https://x", "strict": True}],
+        )
+
+
+def test_non_strict_failure_does_not_block_other_projects(tmp_path, monkeypatch):
+    def download(remote):
+        if remote["name"] == "Bad":
+            raise requests.ConnectionError("down")
+        return _js(REMOTE)
+
+    monkeypatch.setattr(merger, "download_searchindex", download)
+
+    merged, mapping = merger.merge_indexes(
+        _local(tmp_path),
+        [
+            {"name": "Bad", "base_url": "https://bad"},
+            {"name": "Good", "base_url": "https://good"},
+        ],
+    )
+
+    assert len(merged["docnames"]) == 4
+    assert {v["project"] for v in mapping.values()} == {"Good"}
+
+
+def test_missing_token_env_is_skipped_unless_strict(tmp_path, monkeypatch):
+    monkeypatch.delenv("DOCS_TOKEN", raising=False)
+    monkeypatch.setattr(merger, "download_searchindex", lambda r: _js(REMOTE))
+    project = {
+        "name": "Private",
+        "base_url": "https://x",
+        "searchindex_url": "https://x/searchindex.js",
+        "auth_token_env": "DOCS_TOKEN",
+    }
+    cache_dir = tmp_path / "cache"  # cache path needs the token, too
+
+    merged, _ = merger.merge_indexes(_local(tmp_path), [project], cache_dir=cache_dir)
+    assert len(merged["docnames"]) == 2
+
+    with pytest.raises(SearchIndexError):
+        merger.merge_indexes(
+            _local(tmp_path), [dict(project, strict=True)], cache_dir=cache_dir
+        )
+
+
+def test_download_errors_become_search_index_errors(monkeypatch):
+    from sphinx_unified_search import downloader
+
+    def get(*a, **k):
+        raise requests.ConnectionError("boom")
+
+    monkeypatch.setattr(downloader.requests, "get", get)
+    with pytest.raises(SearchIndexError, match="boom"):
+        downloader.download_searchindex(
+            {"name": "R", "searchindex_url": "https://x/searchindex.js"}
+        )

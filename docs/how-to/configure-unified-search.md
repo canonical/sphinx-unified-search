@@ -55,6 +55,12 @@ unified_search_projects = [
 
 For Read the Docs HTTP header tokens, set `auth_scheme` to `"Token"`.
 
+By default, a remote index that can't be downloaded is skipped and the build
+still succeeds, which keeps local builds working without tokens or network
+access. To fail the build instead, set `"strict": True` on the project. See
+{ref}`strict <ref-configuration-strict>` for how to enable it only on Read the
+Docs.
+
 To include a private Read the Docs (RTD) project you must first create the
 token. See
 {doc}`Build with private projects </how-to/build-with-private-projects>`.

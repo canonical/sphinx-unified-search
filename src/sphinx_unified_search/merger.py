@@ -239,31 +239,27 @@ def merge_indexes(
                 len(remote_index["docnames"]),
             )
 
-        except SearchIndexError as exc:
-            #
-            # Auth-related failures are treated as fatal by default,
-            # since a bad/missing token should not silently produce
-            # an incomplete search index. Set "required": False on a
-            # project to downgrade this to a warning instead.
-            #
-            if remote.get("required", True):
-                logger.warning(
-                    "[unified-search] required project '%s' failed: %s",
-                    remote["name"],
-                    exc,
-                )
-                raise
-
-            logger.warning(
-                "[unified-search] skipping optional project '%s': %s",
-                remote["name"],
-                exc,
-            )
-            continue
-
         except Exception as exc:
-            logger.warning(
-                "[unified-search] skipping project '%s': %s",
+            #
+            # By default a remote index that cannot be fetched or parsed
+            # is skipped, and reported at INFO level rather than as a
+            # warning, so local builds (and "sphinx-build -W") are not
+            # broken by an unreachable or unauthorized remote project.
+            #
+            # Set "strict": True on a project to make this fatal instead,
+            # e.g. on Read the Docs, where an incomplete search index
+            # should fail the build.
+            #
+            if remote.get("strict", False):
+                if isinstance(exc, SearchIndexError):
+                    raise
+                raise SearchIndexError(
+                    f"[unified-search] strict project '{remote['name']}' "
+                    f"failed: {exc}"
+                ) from exc
+
+            logger.info(
+                "[unified-search] skipping project '%s' (not strict): %s",
                 remote["name"],
                 exc,
             )

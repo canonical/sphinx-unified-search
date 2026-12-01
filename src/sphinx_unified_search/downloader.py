@@ -74,10 +74,10 @@ def download_searchindex(project: dict) -> str:
     except SearchIndexError:
         raise
 
-    except Exception as exc:
-        logger.warning(
-            "[unified-search] failed to download %s: %s",
-            url,
-            exc,
-        )
-        raise
+    except requests.RequestException as exc:
+        # Reported by the caller: strict projects fail the build, others
+        # are skipped without a warning.
+        raise SearchIndexError(
+            f"[unified-search] failed to download '{url}' "
+            f"for project '{project.get('name')}': {exc}"
+        ) from exc
